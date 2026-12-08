@@ -75,12 +75,14 @@
   .loaded-bar .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--teal);margin-right:8px;}
   /* ---------- Dashboard ---------- */
   #dashboard{display:none;}
-  .hero-split{display:grid;grid-template-columns:1fr 1fr 1fr;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:26px;box-shadow:0 1px 2px rgba(20,30,50,.04);}
+  .hero-split{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:26px;box-shadow:0 1px 2px rgba(20,30,50,.04);}
   @media (max-width:800px){.hero-split{grid-template-columns:1fr;}}
   .hero-half{padding:24px 26px;position:relative;color:#fff;}
   .hero-half.paid{background:linear-gradient(135deg,var(--navy-light) 0%,var(--navy) 100%);}
   .hero-half.out{background:linear-gradient(135deg,var(--gold) 0%,var(--brick) 100%);}
   .hero-half.avail{background:linear-gradient(135deg,var(--teal) 0%,var(--navy) 100%);}
+  .hero-half.spent{background:linear-gradient(135deg,#1B1F55 0%,var(--navy) 100%);}
+  @media (max-width:1150px){.hero-split{grid-template-columns:1fr 1fr;}}
   .hero-half .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;opacity:.85;margin-bottom:8px;}
   .hero-half .big{font-family:'Fraunces',serif;font-size:36px;font-weight:700;line-height:1;margin-bottom:6px;}
   .hero-half .sub2{font-size:12.5px;opacity:.9;}
@@ -262,7 +264,7 @@
       <div class="section-title group first"><h2>Overview</h2><div class="line"></div></div>
       <div class="section-title"><h2>Budget Utilisation</h2><div class="line"></div></div>
       <div class="chart-grid">
-        <div class="chart-card"><h3>Committed spend by <span class="pw">financial year</span> — spent / outstanding / available (₹ L)</h3><div class="wrap tall"><canvas id="chFY"></canvas></div></div>
+        <div class="chart-card"><h3>Committed spend by <span class="pw">financial year</span> — paid / outstanding / yet to be invoiced (₹ L)</h3><div class="wrap tall"><canvas id="chFY"></canvas></div></div>
         <div class="chart-card"><h3>Brand vs project-related spend (committed)</h3><div class="wrap tall"><canvas id="chPromoType"></canvas></div></div>
       </div>
       <div class="chart-grid one">
@@ -290,7 +292,7 @@
         <div class="chart-card"><h3>Channel partner spend by activity / expense type (₹ L)</h3><div class="wrap xtall"><canvas id="chCpActivity"></canvas></div></div>
       </div>
       <div class="chart-grid even">
-        <div class="chart-card"><h3>CP payments by <span class="pw">financial year</span> — spent / outstanding / available (₹ L)</h3><div class="wrap tall"><canvas id="chCpTrend"></canvas></div></div>
+        <div class="chart-card"><h3>CP payments by <span class="pw">financial year</span> — paid / outstanding / yet to be invoiced (₹ L)</h3><div class="wrap tall"><canvas id="chCpTrend"></canvas></div></div>
         <div class="chart-card"><h3>Channel partners with amount outstanding (top 15, ₹ L)</h3><div class="wrap tall"><canvas id="chCpOut"></canvas></div></div>
       </div>
       <p class="chart-note" id="cpNote"></p>
@@ -308,7 +310,7 @@
       <div class="section-title group"><h2>Payments</h2><div class="line"></div></div>
       <div class="chart-grid even">
         <div class="chart-card"><h3>Certified value by certificate status (₹ L)</h3><div class="wrap tall"><canvas id="chCertStatus"></canvas></div></div>
-        <div class="chart-card"><h3>Total spent by <span class="pw">financial year</span> (₹ L, by processed date)</h3><div class="wrap tall"><canvas id="chPaidFY"></canvas></div></div>
+        <div class="chart-card"><h3>Total paid by <span class="pw">financial year</span> (₹ L, by processed date)</h3><div class="wrap tall"><canvas id="chPaidFY"></canvas></div></div>
       </div>
       <div class="chart-grid even">
         <div class="chart-card"><h3>Certified value by report &amp; <span class="pw">financial year</span> (₹ L, by invoice date)</h3><div class="wrap"><canvas id="chSourceFY"></canvas></div></div>
@@ -321,7 +323,7 @@
       <div class="chart-grid even">
         <div class="chart-card"><h3>Project-tagged spend by project (top 15, ₹ L)</h3><div class="wrap xtall"><canvas id="chProject"></canvas></div>
         <p class="chart-note" id="projectNote"></p></div>
-        <div class="chart-card"><h3>Spend by company — spent vs outstanding (₹ L)</h3><div class="wrap xtall"><canvas id="chCompany"></canvas></div></div>
+        <div class="chart-card"><h3>Spend by company — paid / outstanding / yet to be invoiced (₹ L)</h3><div class="wrap xtall"><canvas id="chCompany"></canvas></div></div>
       </div>
     </div>
 
@@ -1106,14 +1108,18 @@ function split(o, labelP, labelX){
   return `${fmtINRCr(o.p)} ${labelP||'promotion'} + ${fmtINRCr(o.x)} ${labelX||'expense'}`;
 }
 function renderHero(){
+  // Total Spent = Total Paid + Total Outstanding (everything invoiced / certified).
+  // Committed = Total Spent + Yet to be Invoiced.
   const budget = sum(REQ,'budget'), paid = sum(REQ,'totalPaid'), out = sum(REQ,'outstanding'), avail = sum(REQ,'available');
-  const pct = v => budget ? v/budget*100 : 0;
-  const card = (cls,lbl,v,sub) => `<div class="hero-half ${cls}"><div class="lbl">${lbl}</div><div class="big num">${fmtINRCr(v)}</div><div class="sub2">${sub}</div><div class="hero-bar"><div class="fill" style="width:${Math.max(0,Math.min(100,pct(v)))}%"></div></div></div>`;
+  const spent = paid + out;
+  const pctOf = (v, base) => base ? v/base*100 : 0;
+  const card = (cls,lbl,v,sub,barPct) => `<div class="hero-half ${cls}"><div class="lbl">${lbl}</div><div class="big num">${fmtINRCr(v)}</div><div class="sub2">${sub}</div><div class="hero-bar"><div class="fill" style="width:${Math.max(0,Math.min(100,barPct))}%"></div></div></div>`;
   const base = hasExp() ? 'committed spend' : 'approved budget';
   document.getElementById('heroSplit').innerHTML =
-    card('paid','Total Spent',paid,`${fmtPct(pct(paid))} of ${fmtINRCr(budget)} ${base}`) +
-    card('out','Total Outstanding',out,`${fmtPct(pct(out))} of ${base} &middot; certified, not yet paid`) +
-    card('avail','Total Amount Available',avail,`${fmtPct(pct(avail))} of ${base} &middot; approved, not yet invoiced`);
+    card('spent','Total Spent',spent,`${fmtPct(pctOf(spent,budget))} of ${fmtINRCr(budget)} ${base} &middot; paid + outstanding`, pctOf(spent,budget)) +
+    card('paid','Total Paid',paid,`${fmtPct(pctOf(paid,spent))} of total spent`, pctOf(paid,spent)) +
+    card('out','Total Outstanding',out,`${fmtPct(pctOf(out,spent))} of total spent &middot; invoiced, not yet paid`, pctOf(out,spent)) +
+    card('avail','Yet to be Invoiced',avail,`${fmtPct(pctOf(avail,budget))} of ${base} &middot; approved, not yet invoiced`, pctOf(avail,budget));
 }
 function renderKPIs(){
   const budget = bySource(REQ,'budget'), certified = bySource(CERT,'totalCertified'), paid = bySource(REQ,'totalPaid');
@@ -1170,18 +1176,18 @@ function renderKPIs(){
     tile('Vendors / Agencies','vendors',fmtNum(vendors.length),top?`Largest: ${esc(top.agent)} (${fmtINRCr(top.budget)})`:'—') +
     tile('Awaiting Approval','pending',fmtNum(pending.length),`${fmtINRCr(sum(pending,'budget'))} requested &middot; Submitted / ReSubmit`) +
     `<div class="kpi-group-label">Billing &amp; payments</div>` +
-    tile('Certified (Invoiced)','certified',fmtINRCr(certified.t), both ? split(certified) : `${fmtPct(budget.t?certified.t/budget.t*100:0)} of approved budget`) +
-    tile('Total Spent','paid',fmtINRCr(paid.t), both ? split(paid) : `${fmtPct(certified.t?paid.t/certified.t*100:0)} of certified value`) +
+    tile('Total Spent','certified',fmtINRCr(paid.t+out.t), both ? split({p:paid.p+out.p, x:paid.x+out.x}) : `${fmtPct(budget.t?(paid.t+out.t)/budget.t*100:0)} of approved budget`) +
+    tile('Total Paid','paid',fmtINRCr(paid.t), both ? split(paid) : `${fmtPct(certified.t?paid.t/certified.t*100:0)} of total spent`) +
     tile('Total Outstanding','outstanding',fmtINRCr(out.t), `${fmtNum(certsOut.length)} invoices pending` + (both ? ` &middot; ${split(out)}` : '')) +
-    tile('Total Amount Available','available',fmtINRCr(avail), budget.p ? 'Approved promotion budget not yet invoiced' : 'Applies to promotion requisitions only') +
+    tile('Yet to be Invoiced','available',fmtINRCr(avail), budget.p ? 'Approved promotion budget not yet invoiced' : 'Applies to promotion requisitions only') +
     tile('Certificates / Invoices','certs',fmtNum(CERT.length),`<b>${fmtNum(CERT.length-certsUnpaid.length)}</b> paid &middot; ${fmtNum(certsUnpaid.length)} in process`) +
     `<div class="kpi-group-label">Channel Partner (CP) payments</div>` +
     tile('CP Committed','cpReq',fmtINRCr(cpB.t), `${fmtPct(budget.t?cpB.t/budget.t*100:0)} of committed &middot; ${fmtINRCr(cpComm)} commission + ${fmtINRCr(cpB.t-cpComm)} events`) +
-    tile('CP Total Spent','cpPaid',fmtINRCr(cpPd.t), both ? split(cpPd) : `${fmtPct(cpB.t?cpPd.t/cpB.t*100:0)} of CP committed`) +
+    tile('CP Total Paid','cpPaid',fmtINRCr(cpPd.t), both ? split(cpPd) : `${fmtPct(cpB.t?cpPd.t/cpB.t*100:0)} of CP committed`) +
     tile('CP Total Outstanding','cpOut',fmtINRCr(cpO),`${fmtNum(cpOutRows.length)} CP invoices pending payment`) +
-    tile('CP Amount Available','cpAvail',fmtINRCr(cpAv),'Approved CP budget not yet invoiced') +
+    tile('CP Yet to be Invoiced','cpAvail',fmtINRCr(cpAv),'Approved CP budget not yet invoiced') +
     tile('Channel Partners','cpPartners',fmtNum(cpVendors.length), cpTop ? `Largest: ${esc(cpTop.agent)} (${fmtINRCr(cpTop.budget)})` : '—') +
-    tile('Marketing excl. CP','exclCp',fmtINRCr(budget.t-cpB.t),`Spent ${fmtINRCr(paid.t-cpPd.t)} &middot; outstanding ${fmtINRCr(out.t-cpO)}`) +
+    tile('Marketing excl. CP','exclCp',fmtINRCr(budget.t-cpB.t),`Paid ${fmtINRCr(paid.t-cpPd.t)} &middot; outstanding ${fmtINRCr(out.t-cpO)}`) +
     `<div class="kpi-group-label">Tax &amp; advances</div>` +
     tile('Base Amount','tax',fmtINRCr(sum(CERT,'baseAmt')),'Certified value before GST') +
     tile('GST','tax',fmtINRCr(sum(CERT,'gstAmt')),'GST on certified invoices') +
@@ -1278,9 +1284,9 @@ function renderCharts(){
   REQ.forEach(r=>{ const f=periodBucket(r.requestDate); if(!f) return; const g=fyG[f.label]=fyG[f.label]||{s:f.s,paid:0,out:0,avail:0}; g.paid+=r.totalPaid; g.out+=r.outstanding; g.avail+=r.available; });
   const fyL = Object.keys(fyG).sort(bySort(fyG));
   vbar('fy','chFY', fyL, [
-    {label:'Spent', data:fyL.map(k=>L(fyG[k].paid)), backgroundColor:navy, stack:'a'},
+    {label:'Paid', data:fyL.map(k=>L(fyG[k].paid)), backgroundColor:navy, stack:'a'},
     {label:'Outstanding', data:fyL.map(k=>L(fyG[k].out)), backgroundColor:gold, stack:'a'},
-    {label:'Available', data:fyL.map(k=>L(Math.max(0,fyG[k].avail))), backgroundColor:muted, stack:'a'},
+    {label:'Yet to be invoiced', data:fyL.map(k=>L(Math.max(0,fyG[k].avail))), backgroundColor:muted, stack:'a'},
   ], 'No requisitions for the current filter.', true);
   // Promotion type donut
   const pt = groupBy(REQ, r=>r.promoType, ['budget']).sort((a,b)=>b.budget-a.budget);
@@ -1327,9 +1333,9 @@ function renderCharts(){
   cpReq.forEach(r=>{ const f=periodBucket(r.requestDate); if(!f) return; const g=cpT[f.label]=cpT[f.label]||{s:f.s,paid:0,out:0,avail:0}; g.paid+=r.totalPaid; g.out+=r.outstanding; g.avail+=r.available; });
   const cpTL = Object.keys(cpT).sort(bySort(cpT));
   vbar('cpTrend','chCpTrend', cpTL, [
-    {label:'Spent', data:cpTL.map(k=>L(cpT[k].paid)), backgroundColor:navy, stack:'a'},
+    {label:'Paid', data:cpTL.map(k=>L(cpT[k].paid)), backgroundColor:navy, stack:'a'},
     {label:'Outstanding', data:cpTL.map(k=>L(cpT[k].out)), backgroundColor:gold, stack:'a'},
-    {label:'Available', data:cpTL.map(k=>L(Math.max(0,cpT[k].avail))), backgroundColor:muted, stack:'a'},
+    {label:'Yet to be invoiced', data:cpTL.map(k=>L(Math.max(0,cpT[k].avail))), backgroundColor:muted, stack:'a'},
   ], 'No channel partner payments for the current filter.', true);
   const cpOutV = Object.values(cpV).filter(v=>v.out>0.5).sort((a,b)=>b.out-a.out).slice(0,15);
   hbar('cpOut','chCpOut', cpOutV.map(v=>v.agent), cpOutV.map(v=>L(v.out)), brick, 'No channel partner payments outstanding for the current filter.',
@@ -1373,7 +1379,7 @@ function renderCharts(){
     {label:'Promotion certificates', data:sfyL.map(k=>L(sfy[k].p)), backgroundColor:navy, stack:'a'},
     {label:'Expense invoices', data:sfyL.map(k=>L(sfy[k].x)), backgroundColor:gold, stack:'a'},
   ], 'No certificates for the current filter.', true);
-  vbar('paidFY','chPaidFY', pfyL, [{label:'Spent', data:pfyL.map(k=>L(pfy[k].v)), backgroundColor:navy, borderRadius:4}], 'No processed payments for the current filter.');
+  vbar('paidFY','chPaidFY', pfyL, [{label:'Paid', data:pfyL.map(k=>L(pfy[k].v)), backgroundColor:navy, borderRadius:4}], 'No processed payments for the current filter.');
   // Ageing
   const BUCKETS = [['0–30 days',0,30],['31–60 days',31,60],['61–90 days',61,90],['91–180 days',91,180],['180+ days',181,1e9],['No invoice date',null,null]];
   const outRows = CERT.filter(c=>c.outstanding>0.5).map(withAge);
@@ -1399,9 +1405,9 @@ function renderCharts(){
     ? `${fmtNum(brand.length)} requisitions (${fmtINRCr(sum(brand,'budget'))}, ${fmtPct(budgetAll?sum(brand,'budget')/budgetAll*100:0)} of budget) have no Project in the ERP and are treated as brand / corporate spend — not shown here.` : '';
   const co = groupBy(REQ, r=>r.company, ['totalPaid','outstanding','available']).sort((a,b)=>(b.totalPaid+b.outstanding)-(a.totalPaid+a.outstanding));
   vbar('company','chCompany', co.map(c=>c.key), [
-    {label:'Spent', data:co.map(c=>L(c.totalPaid)), backgroundColor:navy, stack:'a'},
+    {label:'Paid', data:co.map(c=>L(c.totalPaid)), backgroundColor:navy, stack:'a'},
     {label:'Outstanding', data:co.map(c=>L(c.outstanding)), backgroundColor:gold, stack:'a'},
-    {label:'Available', data:co.map(c=>L(Math.max(0,c.available))), backgroundColor:muted, stack:'a'},
+    {label:'Yet to be invoiced', data:co.map(c=>L(Math.max(0,c.available))), backgroundColor:muted, stack:'a'},
   ], 'No requisitions for the current filter.', true);
 }
 
@@ -1413,19 +1419,19 @@ const DRILL_COLS = {
   req: [ C('source','Report',{align:'left'}), C('refId','Ref Id',{align:'left'}), dateCol('requestDate','Request / Invoice Date'), C('agent','Vendor / Agent',{align:'left'}),
     C('activityType','Activity / Expense Type',{align:'left'}), C('channel','Channel',{align:'left'}), C('description','Description / Remarks',{align:'left'}),
     C('project','Project',{align:'left'}), C('company','Company',{align:'left'}), C('promoType','Promotion Type',{align:'left'}), C('status','Status',{align:'left'}),
-    C('budget','Committed',money()), C('totalPaid','Total Spent',money()), C('outstanding','Total Outstanding',money()), C('available','Total Amount Available',money()) ],
+    C('budget','Committed',money()), C('totalPaid','Total Paid',money()), C('outstanding','Total Outstanding',money()), C('available','Yet to be Invoiced',money()) ],
   cert: [ C('source','Report',{align:'left'}), C('certRef','Cert / Expense Id',{align:'left'}), C('refId','Ref Id',{align:'left'}), C('invoiceNo','Invoice No',{align:'left'}),
     dateCol('invoiceDate','Invoice Date'), dateCol('processedDate','Processed Date'),
     C('agent','Vendor / Agent',{align:'left'}), C('activityType','Activity / Expense Type',{align:'left'}), C('description','Description / Remarks',{align:'left'}), C('project','Project',{align:'left'}),
     C('certStatus','Status',{align:'left'}), C('baseAmt','Base Amt',money()), C('gstAmt','GST',money()), C('tds','TDS',money()),
-    C('totalCertified','Total Certified',money()), C('totalPaid','Total Spent',money()), C('outstanding','Total Outstanding',money()) ],
+    C('totalCertified','Total Certified',money()), C('totalPaid','Total Paid',money()), C('outstanding','Total Outstanding',money()) ],
   certOut: [ C('source','Report',{align:'left'}), C('certRef','Cert / Expense Id',{align:'left'}), C('refId','Ref Id',{align:'left'}), C('invoiceNo','Invoice No',{align:'left'}),
     dateCol('invoiceDate','Invoice Date'), C('ageDays','Age (Days)',{fmt:v=>v===null||v===undefined?'—':fmtNum(v)}), C('agent','Vendor / Agent',{align:'left'}),
     C('activityType','Activity / Expense Type',{align:'left'}), C('description','Description / Remarks',{align:'left'}), C('project','Project',{align:'left'}), C('certStatus','Status',{align:'left'}),
-    C('totalCertified','Total Certified',money()), C('totalPaid','Total Spent',money()), C('outstanding','Total Outstanding',money()) ],
+    C('totalCertified','Total Certified',money()), C('totalPaid','Total Paid',money()), C('outstanding','Total Outstanding',money()) ],
   vendor: [ C('agent','Vendor / Agent',{align:'left'}), C('sources','Reports',{align:'left'}), C('channels','Channels',{align:'left'}), C('requisitions','Requisitions',{fmt:fmtNum, money:true}),
     C('promoBudget','Promotion Budget',money()), C('expenseInvoiced','Expense Invoiced',money()), C('budget','Committed',money()),
-    C('certified','Certified',money()), C('totalPaid','Total Spent',money()), C('outstanding','Total Outstanding',money()), C('available','Total Amount Available',money()) ],
+    C('certified','Total Spent',money()), C('totalPaid','Total Paid',money()), C('outstanding','Total Outstanding',money()), C('available','Yet to be Invoiced',money()) ],
   adv: [ C('source','Report',{align:'left'}), C('refId','Ref Id',{align:'left'}), dateCol('requestDate','Request Date'), C('agent','Vendor / Agent',{align:'left'}),
     C('activityType','Activity / Expense Type',{align:'left'}), C('description','Description',{align:'left'}),
     C('advance','Advance Given',money()), C('advanceRecovered','Advance Recovered',money()), C('advancePending','Advance Pending',money()), C('advanceUnpaid','Requested, Unpaid',money()) ],
@@ -1489,7 +1495,7 @@ document.getElementById('exportBtn').addEventListener('click', ()=>{
   if(CERT.length) XLSX.utils.book_append_sheet(wb, sheetFrom(DRILL_COLS.cert, CERT), 'Certificates');
   XLSX.utils.book_append_sheet(wb, sheetFrom(DRILL_COLS.vendor, vendorSummary(REQ, CERT)), 'Vendor Summary');
   const summ = (fn, label) => groupBy(REQ, fn, ['budget','totalPaid','outstanding','available']).sort((a,b)=>b.budget-a.budget)
-    .map(g=>({[label]:g.key, 'Requisitions':g.count, 'Committed':g.budget, 'Total Spent':g.totalPaid, 'Total Outstanding':g.outstanding, 'Total Amount Available':g.available}));
+    .map(g=>({[label]:g.key, 'Requisitions':g.count, 'Committed':g.budget, 'Total Spent':g.totalPaid+g.outstanding, 'Total Paid':g.totalPaid, 'Total Outstanding':g.outstanding, 'Yet to be Invoiced':g.available}));
   const adv = advanceRows(); if(adv.length) XLSX.utils.book_append_sheet(wb, sheetFrom(DRILL_COLS.adv, adv), 'Advances');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summ(r=>r.source,'Report')), 'Report Summary');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summ(r=>r.channel,'Channel')), 'Channel Summary');
