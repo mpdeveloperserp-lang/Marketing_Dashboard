@@ -1163,7 +1163,6 @@ function renderKPIs(){
     cpOut: {cols:'certOut', rows:cpOutRows},
     cpAvail: {cols:'req', rows:cpReq.filter(r=>r.available>0.5).sort((a,b)=>b.available-a.available)},
     cpPartners: {cols:'vendor', rows:cpVendors},
-    exclCp: {cols:'req', rows:REQ.filter(r=>r.channel!==CH_CP)},
   });
   const tile = (lbl,key,val,sub) => `<div class="kpi" data-drill="${key}"><div class="lbl">${lbl}</div><div class="val num">${val}</div><div class="sub">${sub}</div></div>`;
   const per = periodActive() ? 'selected period' : 'all-time';
@@ -1187,7 +1186,6 @@ function renderKPIs(){
     tile('CP Total Outstanding','cpOut',fmtINRCr(cpO),`${fmtNum(cpOutRows.length)} CP invoices pending payment`) +
     tile('CP Yet to be Invoiced','cpAvail',fmtINRCr(cpAv),'Approved CP budget not yet invoiced') +
     tile('Channel Partners','cpPartners',fmtNum(cpVendors.length), cpTop ? `Largest: ${esc(cpTop.agent)} (${fmtINRCr(cpTop.budget)})` : '—') +
-    tile('Marketing excl. CP','exclCp',fmtINRCr(budget.t-cpB.t),`Paid ${fmtINRCr(paid.t-cpPd.t)} &middot; outstanding ${fmtINRCr(out.t-cpO)}`) +
     `<div class="kpi-group-label">Tax &amp; advances</div>` +
     tile('Base Amount','tax',fmtINRCr(sum(CERT,'baseAmt')),'Certified value before GST') +
     tile('GST','tax',fmtINRCr(sum(CERT,'gstAmt')),'GST on certified invoices') +
